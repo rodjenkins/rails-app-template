@@ -58,6 +58,12 @@ Terraform builds one EC2 host per environment behind an Elastic IP (`infra/terra
 
 Rod's coding rules for this template and every app created from it. Where another source differs, these rules win.
 
+### Outside-in first (non-negotiable)
+
+**Every change starts with a failing feature or system spec, then drills down** to request, model or unit specs as needed. No exceptions: no application code before a failing spec that describes the behavior from the outside.
+
+**Every user-facing feature has a system spec covering its workflow.** A PR that adds or changes a user-facing feature without a system spec covering its workflow is not ready for review.
+
 ### Design
 
 Good object-oriented design comes first: SOLID and POODR (Sandi Metz, *Practical Object-Oriented Design in Ruby*).
@@ -81,9 +87,8 @@ Good object-oriented design comes first: SOLID and POODR (Sandi Metz, *Practical
 - If a method needs a comment to explain what it does, rename it
 - Trust your objects — do not reach into another object's internals
 
-### Outside-in, tests first
+### Tests first
 
-- **Work outside-in.** Start with a failing feature spec, then drill down with request, model or unit specs as needed.
 - **A bug fix starts with a failing spec that reproduces the bug.**
 - **Tests and code never change in the same step.** A test step changes only specs; an implementation step changes application code to satisfy them.
 
