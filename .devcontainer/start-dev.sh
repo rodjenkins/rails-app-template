@@ -7,6 +7,22 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
+# BEGIN docker-outside-of-docker
+
+# Lets dev use the host's Docker socket (mounted in docker-compose.yml)
+# without sudo by joining a group with the socket's GID. The socket itself
+# is never changed. GID 0 (Docker Desktop) means group 0 inside this
+# container only. Shells opened before this ran don't have the group yet.
+if [ -S /var/run/docker.sock ]; then
+  sock_gid="$(stat -c %g /var/run/docker.sock)"
+  sock_group="$(getent group "$sock_gid" | cut -d: -f1 || true)"
+  if [ -z "$sock_group" ]; then
+    sudo groupadd -g "$sock_gid" docker-host
+    sock_group=docker-host
+  fi
+  sudo usermod -aG "$sock_group" dev
+fi
+# END docker-outside-of-docker
 
 bundle check >/dev/null 2>&1 || bundle install >/tmp/bundle-install.log 2>&1
 bin/rails db:prepare >/tmp/db-prepare.log 2>&1
