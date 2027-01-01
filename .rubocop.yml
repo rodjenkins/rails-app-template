@@ -1,0 +1,24 @@
+# Omakase Ruby styling for Rails, plus rubocop-rspec (as in fraction).
+inherit_gem: { rubocop-rails-omakase: rubocop.yml }
+
+plugins:
+  - rubocop-rspec
+
+AllCops:
+  NewCops: enable
+  Exclude:
+    - "bin/**/*"
+    - "db/schema.rb"
+    - "vendor/**/*"
+    - "tmp/**/*"
+
+# Request specs walk a whole flow (submit, follow, check), so allow a few
+# expectations and lines per example.
+RSpec/ExampleLength:
+  Max: 10
+
+RSpec/MultipleExpectations:
+  Max: 6
+
+RSpec/DescribeClass:
+  Enabled: false

@@ -1,0 +1,17 @@
+# gitleaks dir scans the working tree, including gitignored local files.
+# Keep every default rule, but skip Rails' own caches, logs and build output,
+# which are never committed (the gem caches under tmp/ hold test keys).
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Gitignored local caches, logs and build output"
+paths = [
+  '''^tmp/''',
+  '''^log/''',
+  '''^storage/''',
+  '''^public/assets/''',
+  '''^app/assets/builds/''',
+  '''^\.bundle/''',
+  '''^vendor/bundle/''',
+]
