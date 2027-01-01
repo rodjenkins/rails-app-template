@@ -1,0 +1,10 @@
+# State bootstrap settings. Copy this file to bootstrap.tfvars in this
+# folder and fill it in. bootstrap.tfvars is gitignored and is never
+# committed.
+
+# Region for the state bucket. Use the same region as the environments.
+aws_region = "us-east-2"
+
+# The state bucket is <state_bucket_prefix>-<account id>. Use the same
+# prefix in every envs/<env>/env.tfvars.
+state_bucket_prefix = "rails-app-tfstate"
