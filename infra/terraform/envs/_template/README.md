@@ -25,7 +25,7 @@ After the first apply, set the three secret values (see the module README) and p
 
 ## Settings
 
-`env.tfvars.example` lists them, with placeholders. Optional, with defaults: `availability_zone` (`<aws_region>a`; the data volume can't move zones, so pick once), `instance_type` (`t4g.small`, arm64 only), `data_volume_gb` (20) and `backup_retention_days` (30). `dns_profile` is read by `make dns` only.
+`env.tfvars.example` lists them, with placeholders. Optional, with defaults: `availability_zone` (`<aws_region>a`; the data volume can't move zones, so pick once), `instance_type` (`t4g.small`, arm64 only), `root_volume_size_gb` (20), `data_volume_gb` (20) and `backup_retention_days` (30). `dns_profile` is read by `make dns` only.
 
 ## Lock file
 

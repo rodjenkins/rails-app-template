@@ -1,12 +1,12 @@
 # App environment module
 
-One Rails app environment in one AWS account: a single EC2 host behind an Elastic IP, with kamal-proxy (card C) terminating TLS with Let's Encrypt. No ALB, no Chef, no Ansible. Called by `infra/terraform/envs/<env>/` (copied from `envs/_template/`). Rod runs every plan and apply.
+One Rails app environment in one AWS account: a single EC2 host behind an Elastic IP, with kamal-proxy (`config/deploy.yml`) terminating TLS with Let's Encrypt. No ALB, no Chef, no Ansible. Called by `infra/terraform/envs/<env>/` (copied from `envs/_template/`). Rod runs every plan and apply.
 
 ## What it creates
 
 | Resource | Name | Notes |
 |---|---|---|
-| EC2 instance | `<app_name>-<env>` | Latest official Debian 13 arm64 AMI (Debian's public SSM parameter), `t4g.small` by default, default VPC and its default subnet in `availability_zone` (default `<aws_region>a`). IMDSv2 required, hop limit 1, encrypted gp3 root volume. |
+| EC2 instance | `<app_name>-<env>` | Latest official Debian 13 arm64 AMI (Debian's public SSM parameter), `t4g.small` by default, default VPC and its default subnet in `availability_zone` (default `<aws_region>a`). IMDSv2 required, hop limit 1, encrypted gp3 root volume of `root_volume_size_gb` (default 20) for the OS and Docker. |
 | Elastic IP | `<app_name>-<env>` | The domain's A record points here (`make dns`). Output `ec2_public_ip`. |
 | Data volume | `<app_name>-<env>-data` | Encrypted gp3, `data_volume_gb` (default 20), same zone as the instance, `prevent_destroy`. Mounted at `/data`; Postgres data lives under `/data/postgres`. |
 | Security group | `<app_name>-<env>-web` | Inbound 80 and 443 from anywhere (IPv4 and IPv6), all outbound. No SSH rule (below). |
@@ -21,11 +21,11 @@ Outputs: `ec2_public_ip`, `instance_id`, `security_group_id`, `ecr_repository_ur
 
 `user_data` is cloud-init, built in `user_data.tf`:
 
-- installs Debian's `docker.io` and `awscli` packages and enables Docker;
+- installs Debian's `docker.io`, `awscli` and `amazon-ecr-credential-helper` packages and enables Docker;
 - adds `ssh_public_key` to the `admin` user's `~/.ssh/authorized_keys` and puts `admin` in the `docker` group;
-- installs `mount-data.sh` as `/usr/local/sbin/mount-data` and runs it. It waits for the data volume, formats it as ext4 **only if it has no filesystem or partition table**, adds it to `/etc/fstab` by UUID (`nofail`), mounts it at `/data` and creates `/data/postgres`.
-
-Card C adds the backup timer here.
+- installs `mount-data.sh` as `/usr/local/sbin/mount-data` and runs it. It waits for the data volume, formats it as ext4 **only if it has no filesystem or partition table**, adds it to `/etc/fstab` by UUID (`nofail`), mounts it at `/data` and creates `/data/postgres`;
+- writes `/home/admin/.docker/config.json` with `credHelpers` for this environment's ECR registry, so Docker for `admin` pulls with the instance role, and sets `AWS_ECR_IGNORE_CREDS_STORAGE=true` in `/etc/environment` so Kamal's own `docker login` still succeeds;
+- installs `infra/scripts/pg-backup.sh` as `/usr/local/sbin/pg-backup`, its settings in `/etc/default/rails-app-pg-backup` (bucket, `<app_name>-db` container, region), and `infra/systemd/rails-app-pg-backup.{service,timer}`, and enables the timer. Nightly at 03:00 UTC it dumps the Postgres accessory and uploads `postgres/<UTC timestamp>.sql.gz` to the backup bucket.
 
 ## Replacing the host
 
@@ -37,11 +37,11 @@ terraform -chdir=infra/terraform/envs/<env> plan -var-file="$PWD/infra/terraform
 make apply ENV=<env>
 ```
 
-The Elastic IP and the data volume survive: the old host is stopped before the volume is detached, and the new host mounts it without reformatting. Then redeploy with Kamal (card C).
+The Elastic IP and the data volume survive: the old host is stopped before the volume is detached, and the new host mounts it without reformatting. Then run `make setup ENV=<env>` to install Kamal on the new host and deploy.
 
 ## SSH (port 22)
 
-The security group's inbound rules are separate `aws_vpc_security_group_ingress_rule` resources for 80 and 443, not inline `ingress` blocks. Terraform has no SSH rule. Card C's deploy targets open port 22 for the operator's current IP by adding a separate rule with the AWS CLI, and remove it afterwards. That rule isn't in Terraform state, so a normal plan doesn't remove it mid-deploy. If one is ever left behind, remove it in the console or with the AWS CLI.
+The security group's inbound rules are separate `aws_vpc_security_group_ingress_rule` resources for 80 and 443, not inline `ingress` blocks. Terraform has no SSH rule. The deploy targets (`make setup`, `deploy`, `ssh`, `rollback`, `accessory`, through `infra/scripts/with-ssh.sh`) open port 22 for the operator's current IPv4 address by adding a separate `/32` rule described `temp-ssh-<user>` with the AWS CLI, and remove it afterwards, even on failure. That rule isn't in Terraform state, so a normal plan doesn't remove it mid-deploy. If one is ever left behind, `make ssh_close ENV=<env>` removes every `temp-ssh` rule. `make ssh_open ENV=<env>` adds the same rule and leaves it open until `make ssh_close`.
 
 ## Secrets
 
@@ -51,4 +51,4 @@ Terraform creates the three Secrets Manager entries with no secret version. No v
 aws secretsmanager put-secret-value --secret-id <app_name>/<env>/setup-token --secret-string "$(openssl rand -hex 32)"
 ```
 
-`setup-token` guards the first-admin claim page (`SETUP_TOKEN`, card C reads it into `.kamal/secrets`).
+`setup-token` guards the first-admin claim page (`SETUP_TOKEN`). `.kamal/secrets-common` reads all three when Kamal deploys.

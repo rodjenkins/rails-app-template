@@ -1,4 +1,5 @@
-# Nightly pg_dump files land here (the job itself is card C).
+# Nightly pg_dump files land here (infra/scripts/pg-backup.sh, run by a
+# systemd timer that cloud-init installs).
 
 resource "aws_s3_bucket" "backups" {
   bucket = "${local.name}-backups-${local.account_id}"

@@ -1,0 +1,92 @@
+# Kamal deploy config shared by every environment. Rod runs every deploy.
+#
+# One environment = one Kamal destination: make deploy ENV=<env> runs
+# bin/kamal deploy -d <env>, which merges config/deploy.<env>.yml (copied
+# from config/deploy.example.yml) over this file. The values below that
+# differ per environment come from the environment, which the Makefile fills
+# from env.tfvars and terraform output for that ENV:
+#
+#   APP_NAME       app_name from env.tfvars (service, ECR repo and secrets prefix)
+#   AWS_REGION     aws_region from env.tfvars (used by .kamal/secrets-common)
+#   KAMAL_HOST     ec2_public_ip (the Elastic IP)
+#   KAMAL_DOMAIN   domain from env.tfvars
+#   ECR_REGISTRY   registry host of ecr_repository_url
+#   BACKUP_BUCKET  backup_bucket (labels the db accessory)
+#
+# No account IDs, domains or bucket names are committed here.
+
+# Container names are <service>-web-<version> and <service>-db.
+service: <%= ENV.fetch("APP_NAME") %>
+
+# The ECR repository is <app_name>-<env> in the app's own account.
+image: <%= ENV.fetch("APP_NAME") %>-<%= ENV.fetch("KAMAL_DESTINATION") %>
+
+servers:
+  web:
+    - <%= ENV.fetch("KAMAL_HOST") %>
+
+# kamal-proxy on the host terminates HTTPS with a Let's Encrypt certificate
+# (the domain's A record must point at the Elastic IP first: make dns). It
+# moves traffic to a new container only once /up answers 200.
+proxy:
+  ssl: true
+  host: <%= ENV.fetch("KAMAL_DOMAIN") %>
+  healthcheck:
+    path: /up
+
+# Kamal logs the host in to ECR before each pull with the password from
+# .kamal/secrets-common. The host can also pull with its instance role
+# through amazon-ecr-credential-helper (cloud-init).
+registry:
+  server: <%= ENV.fetch("ECR_REGISTRY") %>
+  username: AWS
+  password:
+    - KAMAL_REGISTRY_PASSWORD
+
+# t4g hosts are arm64. Builds run on the operator's machine (Docker buildx
+# emulates arm64 on an amd64 machine).
+builder:
+  arch: arm64
+
+ssh:
+  user: admin
+
+# The web container reaches Postgres by the accessory's name on the Kamal
+# Docker network. POSTGRES_PASSWORD is the one database password secret, read
+# by both the app (config/database.yml) and the db accessory.
+env:
+  clear:
+    DB_HOST: <%= ENV.fetch("APP_NAME") %>-db
+  secret:
+    - RAILS_MASTER_KEY
+    - POSTGRES_PASSWORD
+    - SETUP_TOKEN
+
+aliases:
+  console: app exec --interactive --reuse "bin/rails console"
+  shell: app exec --interactive --reuse "bash"
+  logs: app logs -f
+  dbc: app exec --interactive --reuse "bin/rails dbconsole --include-password"
+
+# Bridge fingerprinted assets between versions so in-flight requests don't
+# get 404s during the swap.
+asset_path: /rails/public/assets
+
+# Postgres, with its data on the /data EBS volume (mounted by cloud-init).
+# No published port: only containers on the Kamal network reach it. The
+# nightly dump (infra/scripts/pg-backup.sh) runs pg_dump inside this
+# container and uploads to the backup bucket named in its label.
+accessories:
+  db:
+    image: postgres:18.3
+    host: <%= ENV.fetch("KAMAL_HOST") %>
+    labels:
+      backup-bucket: <%= ENV.fetch("BACKUP_BUCKET") %>
+    env:
+      clear:
+        POSTGRES_USER: rails_app_template
+        POSTGRES_DB: rails_app_template_production
+      secret:
+        - POSTGRES_PASSWORD
+    volumes:
+      - /data/postgres:/var/lib/postgresql

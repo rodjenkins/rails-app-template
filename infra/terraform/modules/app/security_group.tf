@@ -1,6 +1,6 @@
 # Inbound 80 and 443 from anywhere, as separate rule resources (no inline
-# ingress blocks). There is deliberately no SSH rule: card C's deploy
-# targets add and remove a port 22 rule for the operator's IP with the AWS
+# ingress blocks). There is deliberately no SSH rule: the deploy
+# targets (infra/scripts/with-ssh.sh) add and remove a port 22 rule for the operator's IP with the AWS
 # CLI. That rule is not in Terraform state, so a normal plan leaves it alone.
 
 resource "aws_security_group" "app" {

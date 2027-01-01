@@ -9,7 +9,7 @@ output "instance_id" {
 }
 
 output "security_group_id" {
-  description = "Security group id. Card C's deploy targets add and remove the temporary SSH rule here."
+  description = "Security group id. The deploy targets (infra/scripts/with-ssh.sh) add and remove the temporary SSH rule here."
   value       = aws_security_group.app.id
 }
 

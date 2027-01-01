@@ -1,0 +1,14 @@
+# Per-environment Kamal settings, merged over config/deploy.yml when Kamal
+# runs with -d <env> (make deploy ENV=<env>).
+#
+# For each environment, copy this file to config/deploy.<env>.yml, where
+# <env> is the folder name under infra/terraform/envs/. Host, domain,
+# registry and bucket are not set here: the Makefile reads them from
+# terraform output for that ENV. Put only settings that differ between
+# environments in this file. Never put a secret here; secrets come from
+# Secrets Manager through .kamal/secrets-common.
+
+env:
+  clear:
+    # debug, info, warn, error or fatal.
+    RAILS_LOG_LEVEL: info
