@@ -28,11 +28,11 @@ RSpec.describe Invitation do
     travel_to(invitation.expires_at + 1.second) { expect(invitation).not_to be_usable }
   end
 
-  it 'is refused on create for an email that already has an account' do
+  it 'is refused from the invite form for an email that already has an account' do
     create(:user, email_address: 'taken@example.com')
     invitation = build(:invitation, email_address: ' Taken@Example.com ')
 
-    expect(invitation).not_to be_valid
+    expect(invitation.valid?(%i[create invite])).to be(false)
     expect(invitation.errors[:email_address]).to include('already has an account')
   end
 
