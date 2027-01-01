@@ -3,7 +3,7 @@
 # gitleaks and Claude Code. Builds on arm64 (Apple Silicon) and amd64.
 # No Node: tailwindcss-rails ships the standalone Tailwind binary.
 
-FROM ruby:4.0.4-slim-trixie
+FROM ruby:4.0.10-slim-trixie
 
 ARG TERRAFORM_VERSION=1.16.5
 ARG AWSCLI_VERSION=2.37.13
