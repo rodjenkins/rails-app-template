@@ -53,6 +53,9 @@ Terraform builds one EC2 host per environment behind an Elastic IP (`infra/terra
 - `make ssh ENV=<env>`: SSH to the host as `admin`.
 - **Port 22.** The security group has no SSH rule at rest. `setup`, `deploy`, `rollback`, `accessory` and `ssh` run through `infra/scripts/with-ssh.sh`: it opens port 22 to the operator's IPv4 address (`/32`), runs the one command and closes 22 again, even on failure or Ctrl-C. `make ssh_open ENV=<env>` opens 22 to your IP and leaves it open until `make ssh_close ENV=<env>`. `make ssh_close ENV=<env>` removes every temporary SSH rule and is safe to rerun.
 - **Bots never run plan against AWS, never apply, never deploy, never roll back and never open SSH.** Bots run no make target or command that touches AWS: `make aws_login`, `bootstrap_init`, `bootstrap_plan`, `bootstrap_apply`, `bootstrap_output`, `init`, `plan`, `apply`, `output`, `url`, `dns`, `setup`, `deploy`, `rollback`, `accessory`, `ssh`, `ssh_open`, `ssh_close`, the commands `make dns` prints, and any `terraform`, `kamal` or `aws` command against an AWS account. Bots run `make help`, `make check` and local development only. **Rod runs every apply and deploy.**
+<!-- BEGIN docker-outside-of-docker -->
+- **Bots never run `docker` against the host's Docker socket.** The dev container mounts it (`.devcontainer/docker-compose.yml`) only so Rod can run Kamal builds; it controls the host's Docker. Bots run no `docker` or `docker buildx` command and no `bin/kamal build` in the dev container.
+<!-- END docker-outside-of-docker -->
 
 ## How we code
 

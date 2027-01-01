@@ -74,6 +74,18 @@ Rod runs every command in this section. Every environment target needs `ENV=<env
 - Your SSH key: its public half is `ssh_public_key` in `env.tfvars`.
 - The filled `infra/terraform/bootstrap/bootstrap.tfvars`, `infra/terraform/envs/<env>/env.tfvars` and `config/deploy.<env>.yml`.
 
+<!-- BEGIN docker-outside-of-docker -->
+### Docker in the dev container
+
+Kamal builds the image and pushes it to ECR from wherever `make setup`, `make deploy` and `make rollback` run. So they can run inside the dev container, it uses the host's Docker (docker-outside-of-docker): `.devcontainer/docker-compose.yml` mounts the host's Docker socket, `/var/run/docker.sock`, into the container, and the dev image has the Docker CLI and buildx but no Docker daemon. `.devcontainer/start-dev.sh` adds `dev` to a group matching the socket's group ID, so `docker` works without sudo. The socket's permissions are never changed.
+
+**This gives the container full control of the host's Docker, effectively root on the host's Docker.** Anything running in the container, including a gem's install script or an AI agent, can start, stop or delete any container, image or volume on the host, and can mount any host directory Docker can reach.
+
+On Docker Desktop for Mac, "Allow the default Docker socket to be used" (Settings, Advanced) must be on. It is on by default.
+
+To remove it, delete every block marked `docker-outside-of-docker`, from its BEGIN line to its END line (`grep -rn docker-outside-of-docker .devcontainer README.md AGENTS.md` lists them), then rebuild the dev container.
+
+<!-- END docker-outside-of-docker -->
 ### First time setup
 
 1. `make aws_login`

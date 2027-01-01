@@ -32,6 +32,25 @@ RUN install -d /usr/share/postgresql-common/pgdg \
  && apt-get update \
  && apt-get install -y --no-install-recommends postgresql-client-18 \
  && rm -rf /var/lib/apt/lists/*
+# BEGIN docker-outside-of-docker
+
+# Docker CLI and buildx only, from Docker's signed apt repository, so Kamal
+# can build with the host's Docker (socket mounted in docker-compose.yml).
+# No daemon: docker-ce, containerd and dockerd are not installed. The build
+# fails unless the key is Docker's published release key.
+RUN install -d -m 0755 /etc/apt/keyrings \
+ && curl -fsSL https://download.docker.com/linux/debian/gpg \
+      | gpg --dearmor -o /etc/apt/keyrings/docker.gpg \
+ && gpg --show-keys --with-colons /etc/apt/keyrings/docker.gpg \
+      | awk -F: '$1 == "fpr" { print $10 }' \
+      | grep -x 9DC858229FC7DD38854AE2D88D81803C0EBFCD88 >/dev/null \
+ && . /etc/os-release \
+ && echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.gpg] https://download.docker.com/linux/debian ${VERSION_CODENAME} stable" \
+      > /etc/apt/sources.list.d/docker.list \
+ && apt-get update \
+ && apt-get install -y --no-install-recommends docker-ce-cli docker-buildx-plugin \
+ && rm -rf /var/lib/apt/lists/*
+# END docker-outside-of-docker
 
 # Non-root user with passwordless sudo.
 RUN useradd -ms /bin/bash dev \

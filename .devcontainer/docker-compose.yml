@@ -23,6 +23,12 @@ services:
     volumes:
       - ../:/workspace:cached
       - bundle:/usr/local/bundle
+      # BEGIN docker-outside-of-docker
+      # The host's Docker socket, so Kamal can build and push from here. This
+      # gives the container full control of the host's Docker; see the README,
+      # "Docker in the dev container".
+      - /var/run/docker.sock:/var/run/docker.sock
+      # END docker-outside-of-docker
     working_dir: /workspace
     command: sleep infinity
     environment:
