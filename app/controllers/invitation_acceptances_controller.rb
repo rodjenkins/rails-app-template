@@ -2,7 +2,7 @@
 class InvitationAcceptancesController < ApplicationController
   allow_unauthenticated_access
   before_action :set_invitation
-  rate_limit to: 10, within: 3.minutes, only: :create, with: -> { redirect_to new_session_path, alert: "Try again later." }
+  rate_limit to: 10, within: 3.minutes, only: :create, with: -> { redirect_to new_session_path, alert: 'Try again later.' }
 
   def show
     @user = User.new(email_address: @invitation.email_address)

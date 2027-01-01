@@ -1,4 +1,4 @@
-require "rails_helper"
+require 'rails_helper'
 
 RSpec.describe User do
   subject { build(:user) }
@@ -9,11 +9,11 @@ RSpec.describe User do
   it { is_expected.to validate_uniqueness_of(:email_address).ignoring_case_sensitivity }
   it { is_expected.to have_secure_password }
 
-  it "is not an admin by default" do
+  it 'is not an admin by default' do
     expect(described_class.new.admin).to be(false)
   end
 
-  it "normalizes the email address" do
-    expect(build(:user, email_address: "  Someone@Example.COM ").email_address).to eq("someone@example.com")
+  it 'normalizes the email address' do
+    expect(build(:user, email_address: '  Someone@Example.COM ').email_address).to eq('someone@example.com')
   end
 end
