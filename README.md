@@ -54,7 +54,7 @@ Steps marked **Rod** touch AWS and are run by Rod. Bots never run them (AGENTS.m
   - `<app_name>/<env>/rails-master-key`: the app's `config/master.key` (create the app's credentials with `bin/rails credentials:edit`; the template ships none).
   - `<app_name>/<env>/postgres-password`: a random password.
   - `<app_name>/<env>/setup-token`: a random value, for example `aws secretsmanager put-secret-value --secret-id <app_name>/<env>/setup-token --secret-string "$(openssl rand -hex 32)"`.
-- [ ] `make dns ENV=<env>`, and **Rod** runs the printed DNS commands in the account that holds the DNS zone. kamal-proxy gets its certificate once the A record resolves.
+- [ ] **Rod:** `make dns ENV=<env>`, then run the printed DNS commands in the account that holds the DNS zone. kamal-proxy gets its certificate once the A record resolves.
 - [ ] **Rod:** `make setup ENV=<env>`: installs Docker, starts Postgres and ships the first release.
 - [ ] Open `https://<domain>/setup/new` and create the first admin, using the setup token from `<app_name>/<env>/setup-token`. The admin then adds other users from the invite screen (`/invitations`).
 - [ ] **Rod:** `make deploy ENV=<env>`. `make setup` already shipped the first release, so this is the command for every release after it; running it here is harmless.
