@@ -28,7 +28,7 @@ RSpec.describe 'bin/check_changed_coverage' do
     it 'passes when every line of a changed app file is covered' do
       write('app/models/widget.rb', "class Widget\n  def call; end\nend\n")
       commit_all
-      write_resultset('app/models/widget.rb' => [ 1, 1, nil ])
+      write_resultset({ 'app/models/widget.rb' => [ 1, 1, nil ] })
 
       output, status = run_check
 
@@ -39,7 +39,7 @@ RSpec.describe 'bin/check_changed_coverage' do
     it 'fails on an uncovered pre-existing line the branch did not change' do
       write('app/models/existing.rb', existing_source.sub('class Existing', 'class Existing # why'))
       commit_all
-      write_resultset('app/models/existing.rb' => [ 1, 1, 0, nil, nil ])
+      write_resultset({ 'app/models/existing.rb' => [ 1, 1, 0, nil, nil ] })
 
       output, status = run_check
 
@@ -50,7 +50,7 @@ RSpec.describe 'bin/check_changed_coverage' do
     it 'fails at 0% when a changed file is missing from the resultset' do
       write('app/models/widget.rb', "class Widget\nend\n")
       commit_all
-      write_resultset('app/models/other.rb' => [ 1 ])
+      write_resultset({ 'app/models/other.rb' => [ 1 ] })
 
       output, status = run_check
 
@@ -71,7 +71,7 @@ RSpec.describe 'bin/check_changed_coverage' do
     it 'ignores lines between paired nocov comments' do
       write('app/models/widget.rb', "class Widget\n  # :nocov:\n  def x; end\n  # :nocov:\nend\n")
       commit_all
-      write_resultset('app/models/widget.rb' => [ 1, nil, 0, nil, nil ])
+      write_resultset({ 'app/models/widget.rb' => [ 1, nil, 0, nil, nil ] })
 
       _output, status = run_check
 
@@ -92,7 +92,7 @@ RSpec.describe 'bin/check_changed_coverage' do
     it 'fails when the resultset is older than the file' do
       write('app/models/widget.rb', "class Widget\n  def x; end\nend\n")
       commit_all
-      write_resultset('app/models/widget.rb' => [ 1, nil ])
+      write_resultset({ 'app/models/widget.rb' => [ 1, nil ] })
 
       output, status = run_check
 
@@ -106,7 +106,7 @@ RSpec.describe 'bin/check_changed_coverage' do
       write('app/models/staged.rb', "class Staged\nend\n")
       git('add', 'app/models/staged.rb')
       write('app/models/existing.rb', existing_source.sub(':ok', ':changed'))
-      write_resultset('app/models/existing.rb' => [ 1, 1, 0, nil, nil ])
+      write_resultset({ 'app/models/existing.rb' => [ 1, 1, 0, nil, nil ] })
 
       output, status = run_check
 

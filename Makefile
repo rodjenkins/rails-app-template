@@ -85,8 +85,10 @@ WITH_SSH          := ENV_DIR="$(ENV_DIR)" TF="$(TF)" AWS_REGION="$(ENV_REGION)" 
 help: ## List targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk -F':.*?## ' '{printf "  %-18s %s\n", $$1, $$2}'
 
-check: ## Specs, RuboCop, Brakeman, bundler-audit, gitleaks (tree and history) and a tfvars guard
+check: ## Specs, 100% line coverage on changed app files, RuboCop, Brakeman, bundler-audit, gitleaks (tree and history) and a tfvars guard
+	rm -f coverage/.resultset.json
 	bundle exec rspec
+	bin/check_changed_coverage
 	bin/rubocop
 	bin/brakeman --quiet --no-pager --exit-on-warn --exit-on-error
 	bin/bundler-audit check --update

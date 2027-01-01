@@ -1,0 +1,210 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# Fails unless every app/**/*.rb file this branch touches has 100% line
+# coverage in coverage/.resultset.json. make check runs it right after
+# bundle exec rspec. The whole file counts, not just the changed lines.
+#
+# Touched files: the merge-base diff against BASE_REF (default origin/master,
+# then local master), plus staged, unstaged and untracked files. Local refs
+# only; it never fetches.
+
+require 'json'
+require 'open3'
+
+# The app Ruby files touched since the base, from local git refs.
+class ChangedAppFiles
+  class BaseError < StandardError; end
+
+  FETCH_HINT = 'Fetch the base with: git fetch origin master (or set BASE_REF).'
+
+  def initialize(root:, base_ref:)
+    @root = root
+    @base_ref = base_ref
+  end
+
+  def paths
+    touched.select { |path| app_ruby?(path) && File.file?(File.join(root, path)) }.sort
+  end
+
+  private
+
+  attr_reader :root, :base_ref
+
+  def touched
+    committed = git_paths('diff', '--name-only', '-z', '--find-renames', '--diff-filter=AMR', "#{merge_base}...HEAD")
+    uncommitted = git_paths('diff', '--name-only', '-z', '--find-renames', '--diff-filter=AMR', 'HEAD')
+    untracked = git_paths('ls-files', '--others', '--exclude-standard', '-z')
+    (committed + uncommitted + untracked).uniq
+  end
+
+  def app_ruby?(path)
+    path.start_with?('app/') && path.end_with?('.rb')
+  end
+
+  def merge_base
+    base = resolved_base
+    output, ok = git('merge-base', base, 'HEAD')
+    raise BaseError, "Cannot find a merge-base between #{base} and HEAD. #{FETCH_HINT}" unless ok
+
+    output.strip
+  end
+
+  def resolved_base
+    return verified(base_ref) || raise(BaseError, "BASE_REF #{base_ref} does not resolve. #{FETCH_HINT}") if base_ref
+
+    verified('origin/master') || verified('master') ||
+      raise(BaseError, "Neither origin/master nor master exists. #{FETCH_HINT}")
+  end
+
+  def verified(ref)
+    _output, ok = git('rev-parse', '--verify', '--quiet', "#{ref}^{commit}")
+    ref if ok
+  end
+
+  def git_paths(*args)
+    output, ok = git(*args)
+    raise BaseError, "git #{args.join(' ')} failed: #{output.strip}" unless ok
+
+    output.split("\0").reject(&:empty?)
+  end
+
+  def git(*args)
+    output, status = Open3.capture2e('git', *args, chdir: root)
+    [ output, status.success? ]
+  end
+end
+
+# Line coverage per file from a SimpleCov resultset.
+class Resultset
+  def initialize(path:, root:)
+    @root = root
+    @lines_by_path = merge(JSON.parse(File.read(path)))
+  end
+
+  # nil when the file is not in the resultset.
+  def lines_for(relative_path)
+    lines_by_path[relative_path]
+  end
+
+  private
+
+  attr_reader :root, :lines_by_path
+
+  # A resultset can hold several runs (command names); a line counts as
+  # covered if any run covered it.
+  def merge(runs)
+    runs.each_value.with_object({}) do |run, merged|
+      (run['coverage'] || {}).each do |file, data|
+        lines = data.is_a?(Hash) ? data['lines'] : data
+        key = relative(file)
+        merged[key] = merged.key?(key) ? combine(merged[key], lines) : lines
+      end
+    end
+  end
+
+  def combine(left, right)
+    Array.new([ left.size, right.size ].max) do |index|
+      counts = [ left[index], right[index] ].grep(Integer)
+      counts.empty? ? nil : counts.sum
+    end
+  end
+
+  # git prints the real repo path; SimpleCov may have recorded it through a
+  # symlink, so fall back to the file's real path.
+  def relative(file)
+    full = File.expand_path(file, root)
+    full = File.realpath(full) if !full.start_with?("#{root}/") && File.exist?(full)
+    full.start_with?("#{root}/") ? full.delete_prefix("#{root}/") : file
+  end
+end
+
+# One file's uncovered line numbers, skipping :nocov: blocks.
+class FileCoverage
+  NOCOV = /\A\s*#\s*:nocov:/
+
+  def initialize(source_lines:, coverage_lines:)
+    @source_lines = source_lines
+    @coverage_lines = coverage_lines
+  end
+
+  def stale?
+    coverage_lines.size != source_lines.size
+  end
+
+  def uncovered_lines
+    inside_nocov = false
+    source_lines.each_with_index.filter_map do |line, index|
+      if line.match?(NOCOV)
+        inside_nocov = !inside_nocov
+        next
+      end
+      index + 1 if !inside_nocov && coverage_lines[index] == 0
+    end
+  end
+
+  private
+
+  attr_reader :source_lines, :coverage_lines
+end
+
+# Runs the check and prints the result; returns the exit status.
+class CheckChangedCoverage
+  RESULTSET = 'coverage/.resultset.json'
+
+  def initialize(root:, base_ref:)
+    @root = root
+    @base_ref = base_ref
+  end
+
+  def call
+    paths = ChangedAppFiles.new(root: root, base_ref: base_ref).paths
+    return pass('No changed app Ruby files; nothing to check.') if paths.empty?
+
+    resultset_path = File.join(root, RESULTSET)
+    return fail_with("No #{RESULTSET}. Run bundle exec rspec first.") unless File.file?(resultset_path)
+
+    report(paths, Resultset.new(path: resultset_path, root: root))
+  rescue ChangedAppFiles::BaseError => e
+    fail_with(e.message)
+  end
+
+  private
+
+  attr_reader :root, :base_ref
+
+  def report(paths, resultset)
+    problems = paths.filter_map { |path| problem(path, resultset.lines_for(path)) }
+    return pass("100% line coverage on #{paths.size} changed app Ruby file(s):\n  #{paths.join("\n  ")}") if problems.empty?
+
+    fail_with("Changed app Ruby files below 100% line coverage:\n  #{problems.join("\n  ")}")
+  end
+
+  def problem(path, coverage_lines)
+    return "#{path}: 0% (not in #{RESULTSET})" if coverage_lines.nil?
+
+    coverage = FileCoverage.new(source_lines: File.readlines(File.join(root, path)), coverage_lines: coverage_lines)
+    return "#{path}: coverage is stale (line count differs); rerun bundle exec rspec" if coverage.stale?
+
+    uncovered = coverage.uncovered_lines
+    "#{path}: uncovered lines #{uncovered.join(', ')}" unless uncovered.empty?
+  end
+
+  def pass(message)
+    puts message
+    0
+  end
+
+  def fail_with(message)
+    warn message
+    1
+  end
+end
+
+if $PROGRAM_NAME == __FILE__
+  root, status = Open3.capture2('git', 'rev-parse', '--show-toplevel')
+  abort 'bin/check_changed_coverage must run inside a git repository.' unless status.success?
+
+  base_ref = ENV['BASE_REF'].to_s.strip
+  exit CheckChangedCoverage.new(root: root.strip, base_ref: base_ref.empty? ? nil : base_ref).call
+end
