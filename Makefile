@@ -2,6 +2,21 @@
 #
 #   make check    specs, RuboCop, Brakeman, bundler-audit, gitleaks and a tfvars guard
 #
+# Infra (infra/terraform). Rod runs every plan and apply. Environment
+# targets need ENV=<env>, a folder under infra/terraform/envs/ copied from
+# _template; there is no default, and ENV=_template is refused.
+#
+#   make aws_login                          SSO login (AWS_PROFILE, no default)
+#   make bootstrap_plan bootstrap_apply     state bucket, once per app account
+#   make plan ENV=<env>                     plan the environment and save the plan
+#   make apply ENV=<env>                    Rod only: apply the saved plan
+#   make output ENV=<env> / make url ENV=<env>
+#   make dns ENV=<env>                      print the Route 53 command (runs none)
+#
+# Bootstrap settings come from infra/terraform/bootstrap/bootstrap.tfvars, and
+# each environment's from infra/terraform/envs/<env>/env.tfvars (both copied
+# from their .example files and gitignored).
+#
 # The Rails server and the Tailwind watcher start on their own with the
 # container (.devcontainer/start-dev.sh); there is no serve target. Names are
 # snake_case.
@@ -10,7 +25,36 @@ SHELL := /bin/bash
 .SHELLFLAGS := -euo pipefail -c
 .DEFAULT_GOAL := help
 
-.PHONY: help check
+# ---- Infra settings ---------------------------------------------------------
+
+BOOTSTRAP_DIR       := infra/terraform/bootstrap
+ENVS_DIR            := infra/terraform/envs
+ENV_DIR             := $(ENVS_DIR)/$(ENV)
+BOOTSTRAP_TFVARS    := $(CURDIR)/$(BOOTSTRAP_DIR)/bootstrap.tfvars
+TFVARS              := $(CURDIR)/$(ENV_DIR)/env.tfvars
+TF                  := terraform
+TF_LOCK             := -lock-timeout=2m
+BOOTSTRAP_PLAN_FILE := bootstrap.tfplan
+PLAN_FILE           := env.tfplan
+
+# Read a quoted string setting $(1) from tfvars file $(2) (empty if the file
+# or the setting is missing).
+tfvar = $(shell sed -nE 's/^[[:space:]]*$(1)[[:space:]]*=[[:space:]]*"([^"]*)".*/\1/p' "$(2)" 2>/dev/null | head -n 1)
+
+# Regions come from the tfvars files, so Terraform, the backend and the AWS
+# CLI agree. STATE_BUCKET overrides the computed state bucket name.
+BOOTSTRAP_REGION    := $(call tfvar,aws_region,$(BOOTSTRAP_TFVARS))
+ENV_REGION          := $(call tfvar,aws_region,$(TFVARS))
+STATE_BUCKET_PREFIX := $(or $(call tfvar,state_bucket_prefix,$(TFVARS)),rails-app-tfstate)
+DOMAIN              := $(call tfvar,domain,$(TFVARS))
+export AWS_PROFILE
+# make dns DNS_PROFILE=... or from the environment; see infra/scripts/dns-print.sh.
+export DNS_PROFILE
+
+.PHONY: help check \
+        check_env check_profile check_tfvars check_bootstrap_tfvars aws_login \
+        bootstrap_init bootstrap_plan bootstrap_apply bootstrap_output \
+        init plan apply output url dns
 
 help: ## List targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk -F':.*?## ' '{printf "  %-18s %s\n", $$1, $$2}'
@@ -25,3 +69,98 @@ check: ## Specs, RuboCop, Brakeman, bundler-audit, gitleaks (tree and history) a
 	@tracked="$$(git ls-files -- '*.tfvars' '*.tfvars.json')"; \
 	if [ -n "$$tracked" ]; then echo "Filled tfvars files are tracked; remove them from git:"; echo "$$tracked"; exit 1; fi
 	@echo "check passed"
+
+# ---- Infra guards (no AWS calls) --------------------------------------------
+
+# ENV is read from the recipe's environment, not pasted into the shell line,
+# so an odd value can't break the quoting. Make stops at the first failed
+# prerequisite, so no later target runs with a bad ENV.
+check_env:
+	@env_name="$${ENV:-}"; \
+	if [ -z "$$env_name" ]; then \
+	  echo "ENV is required, for example: make $(or $(firstword $(MAKECMDGOALS)),plan) ENV=<env>"; \
+	  envs=""; \
+	  for d in $(ENVS_DIR)/*/; do \
+	    name="$$(basename "$$d")"; \
+	    [ "$$name" = _template ] || [ ! -d "$$d" ] || envs="$$envs  $$name"$$'\n'; \
+	  done; \
+	  if [ -n "$$envs" ]; then echo "Environments in $(ENVS_DIR):"; printf '%s' "$$envs"; \
+	  else echo "No environments yet. Copy $(ENVS_DIR)/_template to $(ENVS_DIR)/<env> (see its README)."; fi; \
+	  exit 1; \
+	fi; \
+	if [ "$$env_name" = _template ]; then \
+	  echo "ENV=_template is the template, not an environment. Copy it to $(ENVS_DIR)/<env> and use ENV=<env>."; exit 1; \
+	fi; \
+	if ! [[ "$$env_name" =~ ^[a-z0-9][a-z0-9-]{0,14}[a-z0-9]$$ ]]; then \
+	  echo "ENV=$$env_name is not a valid environment name: use 2-16 lowercase letters, digits or hyphens."; exit 1; \
+	fi; \
+	if [ ! -d "$(ENVS_DIR)/$$env_name" ]; then \
+	  echo "No environment folder $(ENVS_DIR)/$$env_name. Copy $(ENVS_DIR)/_template there first (see its README)."; exit 1; \
+	fi
+
+check_profile:
+	@if [ -z "$${AWS_PROFILE:-}" ]; then echo "AWS_PROFILE is empty. Set it to the SSO profile for this app's AWS account."; exit 1; fi
+	@echo "AWS_PROFILE=$$AWS_PROFILE"
+
+check_tfvars:
+	@if [ ! -f "$(TFVARS)" ]; then echo "No $(ENV_DIR)/env.tfvars. Copy $(ENV_DIR)/env.tfvars.example to $(ENV_DIR)/env.tfvars and fill it in (it is gitignored)."; exit 1; fi
+	@if [ -z "$(ENV_REGION)" ]; then echo "aws_region is not set in $(ENV_DIR)/env.tfvars."; exit 1; fi
+
+check_bootstrap_tfvars:
+	@if [ ! -f "$(BOOTSTRAP_TFVARS)" ]; then echo "No $(BOOTSTRAP_DIR)/bootstrap.tfvars. Copy $(BOOTSTRAP_DIR)/bootstrap.tfvars.example to $(BOOTSTRAP_DIR)/bootstrap.tfvars and fill it in (it is gitignored)."; exit 1; fi
+	@if [ -z "$(BOOTSTRAP_REGION)" ]; then echo "aws_region is not set in $(BOOTSTRAP_DIR)/bootstrap.tfvars."; exit 1; fi
+
+aws_login: check_profile ## SSO login for AWS_PROFILE
+	aws sso login --profile "$$AWS_PROFILE"
+
+# ---- State bootstrap (one time per app account) -----------------------------
+
+bootstrap_init: check_profile check_bootstrap_tfvars ## terraform init for the state bootstrap (local state)
+	$(TF) -chdir=$(BOOTSTRAP_DIR) init -input=false
+
+bootstrap_plan: bootstrap_init ## Plan the state bucket and save the plan
+	$(TF) -chdir=$(BOOTSTRAP_DIR) plan -input=false -var-file="$(BOOTSTRAP_TFVARS)" -out=$(BOOTSTRAP_PLAN_FILE)
+
+bootstrap_apply: check_profile ## Rod only: apply the saved bootstrap plan (run bootstrap_plan first)
+	@test -f $(BOOTSTRAP_DIR)/$(BOOTSTRAP_PLAN_FILE) || { echo "No saved plan. Run 'make bootstrap_plan' first."; exit 1; }
+	$(TF) -chdir=$(BOOTSTRAP_DIR) apply -input=false $(BOOTSTRAP_PLAN_FILE)
+	@rm -f $(BOOTSTRAP_DIR)/$(BOOTSTRAP_PLAN_FILE)
+
+bootstrap_output: check_profile ## Show the state bucket name
+	$(TF) -chdir=$(BOOTSTRAP_DIR) output
+
+# ---- Environment (S3 backend in this account's state bucket) ----------------
+
+# The state bucket is <state_bucket_prefix>-<account id>, so it can't be
+# written into backend.tf. init computes it from the logged-in account
+# unless STATE_BUCKET is set. Each environment's state is
+# envs/<env>/terraform.tfstate.
+init: check_env check_profile check_tfvars ## terraform init for ENV=<env>; finds this account's state bucket
+	@bucket="$${STATE_BUCKET:-}"; \
+	if [ -z "$$bucket" ]; then \
+	  account="$$(aws sts get-caller-identity --region "$(ENV_REGION)" --query Account --output text)"; \
+	  bucket="$(STATE_BUCKET_PREFIX)-$$account"; \
+	fi; \
+	echo "State bucket: $$bucket  key: envs/$(ENV)/terraform.tfstate"; \
+	$(TF) -chdir=$(ENV_DIR) init -input=false -backend-config="bucket=$$bucket" \
+	  -backend-config="key=envs/$(ENV)/terraform.tfstate" -backend-config="region=$(ENV_REGION)"
+
+plan: init ## Plan ENV=<env>, save the plan and print the URL
+	$(TF) -chdir=$(ENV_DIR) plan -input=false $(TF_LOCK) -var-file="$(TFVARS)" -var="env=$(ENV)" -out=$(PLAN_FILE)
+	@echo "Plan saved to $(ENV_DIR)/$(PLAN_FILE). URL: https://$(DOMAIN)"
+
+apply: check_env check_profile ## Rod only: apply the saved plan for ENV=<env> (run make plan first)
+	@test -f $(ENV_DIR)/$(PLAN_FILE) || { echo "No saved plan for $(ENV). Run 'make plan ENV=$(ENV)' first."; exit 1; }
+	$(TF) -chdir=$(ENV_DIR) apply -input=false $(TF_LOCK) $(PLAN_FILE)
+	@rm -f $(ENV_DIR)/$(PLAN_FILE)
+
+output: check_env check_profile ## Show the outputs for ENV=<env>
+	$(TF) -chdir=$(ENV_DIR) output
+
+url: check_env check_profile ## Print the app URL for ENV=<env>
+	@$(TF) -chdir=$(ENV_DIR) output -raw url; echo
+
+# ---- DNS --------------------------------------------------------------------
+
+dns: check_env ## Print the Route 53 A record command for ENV=<env> (runs none)
+	@TFVARS="$(TFVARS)" ENV_DIR="$(ENV_DIR)" TF="$(TF)" infra/scripts/dns-print.sh
