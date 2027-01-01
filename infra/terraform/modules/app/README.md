@@ -41,7 +41,7 @@ The Elastic IP and the data volume survive: the old host is stopped before the v
 
 ## SSH (port 22)
 
-The security group's inbound rules are separate `aws_vpc_security_group_ingress_rule` resources for 80 and 443, not inline `ingress` blocks. Terraform has no SSH rule. The deploy targets (`make setup`, `deploy`, `ssh`, `rollback`, `accessory`, through `infra/scripts/with-ssh.sh`) open port 22 for the operator's current IPv4 address by adding a separate `/32` rule described `temp-ssh-<user>` with the AWS CLI, and remove it afterwards, even on failure. That rule isn't in Terraform state, so a normal plan doesn't remove it mid-deploy. If one is ever left behind, `make cleanup ENV=<env>` removes every `temp-ssh` rule.
+The security group's inbound rules are separate `aws_vpc_security_group_ingress_rule` resources for 80 and 443, not inline `ingress` blocks. Terraform has no SSH rule. The deploy targets (`make setup`, `deploy`, `ssh`, `rollback`, `accessory`, through `infra/scripts/with-ssh.sh`) open port 22 for the operator's current IPv4 address by adding a separate `/32` rule described `temp-ssh-<user>` with the AWS CLI, and remove it afterwards, even on failure. That rule isn't in Terraform state, so a normal plan doesn't remove it mid-deploy. If one is ever left behind, `make ssh_close ENV=<env>` removes every `temp-ssh` rule. `make ssh_open ENV=<env>` adds the same rule and leaves it open until `make ssh_close`.
 
 ## Secrets
 

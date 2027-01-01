@@ -15,7 +15,8 @@
 #
 # Deploy (Kamal, config/deploy.yml). Rod only. Each target opens port 22 to
 # the operator's IP, runs one command and closes 22 again, even on failure
-# or Ctrl-C (infra/scripts/with-ssh.sh). Each needs ENV=<env>, an applied
+# or Ctrl-C (infra/scripts/with-ssh.sh). ssh_open leaves 22 open until
+# ssh_close. Each needs ENV=<env>, an applied
 # environment and config/deploy.<env>.yml (copied from config/deploy.example.yml).
 #
 #   make setup ENV=<env>                    Rod only: first boot (kamal setup)
@@ -23,7 +24,8 @@
 #   make rollback ENV=<env> VERSION=<v>     Rod only: back to an earlier image
 #   make accessory ENV=<env> CMD=<cmd>      Rod only: kamal accessory <cmd> db
 #   make ssh ENV=<env>                      Rod only: SSH to admin@<host>
-#   make cleanup ENV=<env>                  Rod only: close port 22 (safe to rerun)
+#   make ssh_open ENV=<env>                 Rod only: open port 22 to your IP and leave it open
+#   make ssh_close ENV=<env>                Rod only: close port 22 (safe to rerun)
 #
 # Bootstrap settings come from infra/terraform/bootstrap/bootstrap.tfvars, and
 # each environment's from infra/terraform/envs/<env>/env.tfvars (both copied
@@ -78,7 +80,7 @@ WITH_SSH          := ENV_DIR="$(ENV_DIR)" TF="$(TF)" AWS_REGION="$(ENV_REGION)" 
         bootstrap_init bootstrap_plan bootstrap_apply bootstrap_output \
         init plan apply output url dns \
         check_deploy check_version check_accessory_cmd \
-        setup deploy rollback accessory ssh cleanup
+        setup deploy rollback accessory ssh ssh_open ssh_close
 
 help: ## List targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk -F':.*?## ' '{printf "  %-18s %s\n", $$1, $$2}'
@@ -224,5 +226,8 @@ accessory: check_env check_accessory_cmd check_profile check_tfvars check_deploy
 ssh: check_env check_profile check_tfvars check_deploy init ## Rod only: SSH to the host of ENV=<env> as admin
 	$(WITH_SSH) bash -c 'ssh "admin@$$KAMAL_HOST"'
 
-cleanup: check_env check_profile check_tfvars init ## Rod only: close port 22 for ENV=<env> (removes every temporary SSH rule; safe to rerun)
-	$(WITH_SSH) --cleanup
+ssh_open: check_env check_profile check_tfvars init ## Rod only: open port 22 to your IP (/32) for ENV=<env> and leave it open; run make ssh_close ENV=<env> when done
+	$(WITH_SSH) --open
+
+ssh_close: check_env check_profile check_tfvars init ## Rod only: close port 22 for ENV=<env> (removes every temporary SSH rule; safe to rerun)
+	$(WITH_SSH) --close
