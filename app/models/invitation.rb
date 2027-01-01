@@ -3,7 +3,7 @@
 class Invitation < ApplicationRecord
   EXPIRES_IN = 7.days
 
-  belongs_to :invited_by, class_name: "User", inverse_of: :invitations
+  belongs_to :invited_by, class_name: 'User', inverse_of: :invitations
 
   normalizes :email_address, with: ->(e) { e.strip.downcase }
 

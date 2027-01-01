@@ -70,3 +70,6 @@ secrets/
 .vscode/
 .idea/
 *.swp
+
+# Coverage from RSpec runs (SimpleCov).
+/coverage/

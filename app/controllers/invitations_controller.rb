@@ -16,7 +16,7 @@ class InvitationsController < ApplicationController
     if @invitation.save
       # The raw token is never stored, so this page is the only place the
       # link appears. Keep it out of caches.
-      response.headers["Cache-Control"] = "no-store"
+      response.headers['Cache-Control'] = 'no-store'
       @invitation_url = invitation_acceptance_url(@invitation.token)
       render :create, status: :created
     else

@@ -22,3 +22,17 @@ RSpec/MultipleExpectations:
 
 RSpec/DescribeClass:
   Enabled: false
+
+# Single quotes unless interpolation, escapes or an API need double quotes
+# (Rod, Jan 1, 2027). Omakase limits this cop to app, config, lib, test and
+# Gemfile; spec is added here.
+Style/StringLiterals:
+  Enabled: true
+  EnforcedStyle: single_quotes
+  Include:
+    - "app/**/*"
+    - "config/**/*"
+    - "lib/**/*"
+    - "test/**/*"
+    - "spec/**/*"
+    - "Gemfile"

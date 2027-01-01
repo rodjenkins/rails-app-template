@@ -36,6 +36,9 @@
 !/app/assets/builds/.keep
 /public/assets
 
+# Ignore coverage from RSpec runs (SimpleCov).
+/coverage/
+
 # Ignore development files
 /.devcontainer
 

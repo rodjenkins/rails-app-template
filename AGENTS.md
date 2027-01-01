@@ -53,3 +53,75 @@ Terraform builds one EC2 host per environment behind an Elastic IP (`infra/terra
 - `make ssh ENV=<env>`: SSH to the host as `admin`.
 - **Port 22.** The security group has no SSH rule at rest. `setup`, `deploy`, `rollback`, `accessory` and `ssh` run through `infra/scripts/with-ssh.sh`: it opens port 22 to the operator's IPv4 address (`/32`), runs the one command and closes 22 again, even on failure or Ctrl-C. `make ssh_open ENV=<env>` opens 22 to your IP and leaves it open until `make ssh_close ENV=<env>`. `make ssh_close ENV=<env>` removes every temporary SSH rule and is safe to rerun.
 - **Bots never run plan against AWS, never apply, never deploy, never roll back and never open SSH.** Bots run no make target or command that touches AWS: `make aws_login`, `bootstrap_init`, `bootstrap_plan`, `bootstrap_apply`, `bootstrap_output`, `init`, `plan`, `apply`, `output`, `url`, `dns`, `setup`, `deploy`, `rollback`, `accessory`, `ssh`, `ssh_open`, `ssh_close`, the commands `make dns` prints, and any `terraform`, `kamal` or `aws` command against an AWS account. Bots run `make help`, `make check` and local development only. **Rod runs every apply and deploy.**
+
+## How we code
+
+Rod's coding rules for this template and every app created from it. Where another source differs, these rules win.
+
+### Outside-in first (non-negotiable)
+
+**Every change starts with a failing feature or system spec, then drills down** to request, model or unit specs as needed. No exceptions: no application code before a failing spec that describes the behavior from the outside.
+
+**Every user-facing feature has a system spec covering its workflow.** A PR that adds or changes a user-facing feature without a system spec covering its workflow is not ready for review.
+
+### Design
+
+Good object-oriented design comes first: SOLID and POODR (Sandi Metz, *Practical Object-Oriented Design in Ruby*).
+
+**Every class has a single responsibility.** If you cannot describe what a class does without using "and", it does too much.
+
+**SOLID**
+
+- Single Responsibility — every class does one thing. If you cannot describe what a class does without using "and", it does too much.
+- Open/Closed — open for extension, closed for modification. Add behavior by adding code, not changing existing code.
+- Liskov Substitution — subclasses must be substitutable for their parent. If it does not feel right, favor composition over inheritance.
+- Interface Segregation — small, focused interfaces. Do not force objects to depend on methods they do not use.
+- Dependency Inversion — depend on abstractions, not concretions. Inject dependencies rather than hardcoding them.
+
+**POODR Principles**
+
+- Design for the messages, not the objects
+- Prefer composition over inheritance
+- Depend on behavior, not data — use `attr_reader`, never touch instance variables directly inside a class
+- Small objects, small methods, small classes
+- If a method needs a comment to explain what it does, rename it
+- Trust your objects — do not reach into another object's internals
+
+### Tests first
+
+- **A bug fix starts with a failing spec that reproduces the bug.**
+- **Tests and code never change in the same step.** A test step changes only specs; an implementation step changes application code to satisfy them.
+
+**Collaboration Handshake**
+
+- When a human developer is working interactively with a coding agent, after the **test phase** the agent must stop and request explicit approval before changing application code. The checkpoint must list the changed test files, state whether they fail for the expected reasons, and ask for the go-ahead.
+- When a bot is the developer on a card, the card being assigned to the bot and in Ready, together with the scrum master's go-ahead, is the approval. Write the failing specs first, then implement without stopping for another approval.
+
+### Rails
+
+- **Thin controllers.**
+- **Only the 7 RESTful actions:** `index`, `show`, `new`, `create`, `edit`, `update` and `destroy`. A custom action gets its own resource controller (for example, accepting an invitation is `InvitationAcceptancesController#create`, not `InvitationsController#accept`).
+- **Logic lives in small POROs with one public method, `call`.**
+- **No clever metaprogramming.**
+
+### Specs and coverage
+
+- **100% line coverage on every `app/**/*.rb` file a PR touches**, the whole file, including lines the PR did not change. Untouched files, `lib/`, `config/` and `spec/` have no threshold, and there is no branch-coverage requirement.
+- **`make check` enforces it.** SimpleCov starts from `spec/spec_helper.rb` before the app loads and writes `coverage/.resultset.json` (ignored by git and Docker). `make check` removes the old resultset, runs `bundle exec rspec`, then `bin/check_changed_coverage`, which fails and lists the uncovered lines of every touched app Ruby file below 100%. A touched file missing from the resultset counts as 0%.
+- **Touched files** are the merge-base diff against `origin/master` (or local `master` if there is no `origin/master`, or `BASE_REF` when set), plus staged, unstaged and untracked files. Deleted files are skipped; a renamed file is checked at its new path. The script uses local refs only and never fetches; if it can't find the base, run `git fetch origin master`.
+- **Don't game the gate.** Lines between paired `# :nocov:` comments are skipped, but never change behavior or add `# :nocov:` just to pass. Raise a genuinely unreachable line on the card.
+- **Feature specs are named by actor plus interaction**, including system specs in `spec/system`: for example `user_interacts_with_membership_spec.rb` and `visitor_interacts_with_membership_spec.rb`.
+- **Spec helper methods go in a `private` section at the bottom of the example group.**
+
+### Diffs
+
+- **Minimal diffs.** No drive-by refactors and no renaming unrelated things. If a refactor is needed, propose it separately.
+- **Every new gem needs a justification** in the PR description.
+
+### Style
+
+- **Guard clauses** over nested conditionals.
+- **Frozen string literals:** `# frozen_string_literal: true` at the top of every new Ruby file; don't add it in bulk to existing files.
+- **Comment why, never what.** The code says what, the comment says why.
+- **No commented-out code** in the repo. Delete it; git has history.
+- **Single quotes** unless double quotes are required (interpolation, escape sequences, or an API that needs them). RuboCop enforces this with `Style/StringLiterals` in `.rubocop.yml`, including `spec/`.
