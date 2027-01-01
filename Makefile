@@ -13,6 +13,18 @@
 #   make output ENV=<env> / make url ENV=<env>
 #   make dns ENV=<env>                      print the Route 53 command (runs none)
 #
+# Deploy (Kamal, config/deploy.yml). Rod only. Each target opens port 22 to
+# the operator's IP, runs one command and closes 22 again, even on failure
+# or Ctrl-C (infra/scripts/with-ssh.sh). Each needs ENV=<env>, an applied
+# environment and config/deploy.<env>.yml (copied from config/deploy.example.yml).
+#
+#   make setup ENV=<env>                    Rod only: first boot (kamal setup)
+#   make deploy ENV=<env>                   Rod only: build, push, migrate, swap on /up
+#   make rollback ENV=<env> VERSION=<v>     Rod only: back to an earlier image
+#   make accessory ENV=<env> CMD=<cmd>      Rod only: kamal accessory <cmd> db
+#   make ssh ENV=<env>                      Rod only: SSH to admin@<host>
+#   make cleanup ENV=<env>                  Rod only: close port 22 (safe to rerun)
+#
 # Bootstrap settings come from infra/terraform/bootstrap/bootstrap.tfvars, and
 # each environment's from infra/terraform/envs/<env>/env.tfvars (both copied
 # from their .example files and gitignored).
@@ -51,10 +63,22 @@ export AWS_PROFILE
 # make dns DNS_PROFILE=... or from the environment; see infra/scripts/dns-print.sh.
 export DNS_PROFILE
 
+# ---- Deploy settings --------------------------------------------------------
+
+KAMAL             := bin/kamal
+DEPLOY_CONFIG     := config/deploy.$(ENV).yml
+APP_NAME          := $(call tfvar,app_name,$(TFVARS))
+ACCESSORY_CMDS    := boot start stop restart reboot details logs
+# Every SSH target runs its command through this: open 22, run, close 22.
+WITH_SSH          := ENV_DIR="$(ENV_DIR)" TF="$(TF)" AWS_REGION="$(ENV_REGION)" \
+                     APP_NAME="$(APP_NAME)" KAMAL_DOMAIN="$(DOMAIN)" infra/scripts/with-ssh.sh
+
 .PHONY: help check \
         check_env check_profile check_tfvars check_bootstrap_tfvars aws_login \
         bootstrap_init bootstrap_plan bootstrap_apply bootstrap_output \
-        init plan apply output url dns
+        init plan apply output url dns \
+        check_deploy check_version check_accessory_cmd \
+        setup deploy rollback accessory ssh cleanup
 
 help: ## List targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk -F':.*?## ' '{printf "  %-18s %s\n", $$1, $$2}'
@@ -164,3 +188,41 @@ url: check_env check_profile ## Print the app URL for ENV=<env>
 
 dns: check_env ## Print the Route 53 A record command for ENV=<env> (runs none)
 	@TFVARS="$(TFVARS)" ENV_DIR="$(ENV_DIR)" TF="$(TF)" infra/scripts/dns-print.sh
+
+# ---- Deploy (Kamal) ---------------------------------------------------------
+
+# No AWS calls: these check the deploy settings before anything opens port 22.
+check_deploy:
+	@if [ ! -f "$(DEPLOY_CONFIG)" ]; then echo "No $(DEPLOY_CONFIG). Copy config/deploy.example.yml to $(DEPLOY_CONFIG) first."; exit 1; fi
+	@if [ -z "$(APP_NAME)" ]; then echo "app_name is not set in $(ENV_DIR)/env.tfvars."; exit 1; fi
+	@if [ -z "$(DOMAIN)" ]; then echo "domain is not set in $(ENV_DIR)/env.tfvars."; exit 1; fi
+
+check_version:
+	@version="$${VERSION:-}"; \
+	if [ -z "$$version" ]; then echo "VERSION is required, for example: make rollback ENV=<env> VERSION=<version> (bin/kamal app details -d <env> lists them)."; exit 1; fi; \
+	if ! [[ "$$version" =~ ^[A-Za-z0-9._-]+$$ ]]; then echo "VERSION=$$version is not a valid image version."; exit 1; fi
+
+check_accessory_cmd:
+	@cmd="$${CMD:-}"; \
+	case " $(ACCESSORY_CMDS) " in \
+	  *" $$cmd "*) [ -n "$$cmd" ] && exit 0 ;; \
+	esac; \
+	echo "CMD is required and must be one of: $(ACCESSORY_CMDS). For example: make accessory ENV=<env> CMD=details"; exit 1
+
+setup: check_env check_profile check_tfvars check_deploy init ## Rod only: first boot for ENV=<env> (kamal setup: Docker, Postgres, first deploy)
+	$(WITH_SSH) $(KAMAL) setup -d "$$ENV"
+
+deploy: check_env check_profile check_tfvars check_deploy init ## Rod only: deploy ENV=<env> (build, push to ECR, migrate, swap on /up)
+	$(WITH_SSH) $(KAMAL) deploy -d "$$ENV"
+
+rollback: check_env check_version check_profile check_tfvars check_deploy init ## Rod only: roll ENV=<env> back to VERSION=<version>
+	$(WITH_SSH) $(KAMAL) rollback "$$VERSION" -d "$$ENV"
+
+accessory: check_env check_accessory_cmd check_profile check_tfvars check_deploy init ## Rod only: kamal accessory CMD=<cmd> for the db accessory of ENV=<env>
+	$(WITH_SSH) $(KAMAL) accessory "$$CMD" db -d "$$ENV"
+
+ssh: check_env check_profile check_tfvars check_deploy init ## Rod only: SSH to the host of ENV=<env> as admin
+	$(WITH_SSH) bash -c 'ssh "admin@$$KAMAL_HOST"'
+
+cleanup: check_env check_profile check_tfvars init ## Rod only: close port 22 for ENV=<env> (removes every temporary SSH rule; safe to rerun)
+	$(WITH_SSH) --cleanup

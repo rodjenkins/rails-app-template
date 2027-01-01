@@ -47,6 +47,17 @@ variable "instance_type" {
   default     = "t4g.small"
 }
 
+variable "root_volume_size_gb" {
+  description = "Size of the encrypted gp3 root volume (OS, Docker images and containers). Growing it on an existing host resizes it in place."
+  type        = number
+  default     = 20
+
+  validation {
+    condition     = var.root_volume_size_gb >= 8 && floor(var.root_volume_size_gb) == var.root_volume_size_gb
+    error_message = "root_volume_size_gb must be a whole number of at least 8 (the Debian AMI's size)."
+  }
+}
+
 variable "data_volume_gb" {
   description = "Size of the encrypted data volume mounted at /data (Postgres data lives under /data/postgres)."
   type        = number

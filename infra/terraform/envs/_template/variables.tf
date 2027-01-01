@@ -34,6 +34,12 @@ variable "instance_type" {
   default     = "t4g.small"
 }
 
+variable "root_volume_size_gb" {
+  description = "Size of the root volume (OS and Docker)."
+  type        = number
+  default     = 20
+}
+
 variable "data_volume_gb" {
   description = "Size of the data volume mounted at /data."
   type        = number

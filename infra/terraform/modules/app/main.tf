@@ -39,7 +39,10 @@ resource "aws_instance" "app" {
     http_put_response_hop_limit = 1
   }
 
+  # Docker images, old releases and build layers live here; Postgres data
+  # is on the separate /data volume. Kamal prunes old images on each deploy.
   root_block_device {
+    volume_size = var.root_volume_size_gb
     volume_type = "gp3"
     encrypted   = true
   }

@@ -1,0 +1,14 @@
+# Nightly Postgres dump to the backup bucket (infra/scripts/pg-backup.sh).
+# Installed and started by rails-app-pg-backup.timer through cloud-init.
+# Run one now with: sudo systemctl start rails-app-pg-backup.service
+# Logs: journalctl -u rails-app-pg-backup.service
+
+[Unit]
+Description=Dump the Postgres accessory to the backup bucket
+Wants=docker.service
+After=docker.service network-online.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/default/rails-app-pg-backup
+ExecStart=/usr/local/sbin/pg-backup

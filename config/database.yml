@@ -87,8 +87,13 @@ test:
 # Read https://guides.rubyonrails.org/configuring.html#configuring-a-database
 # for a full overview on how database connection configuration can be specified.
 #
+# Production runs Postgres as the Kamal db accessory (config/deploy.yml).
+# DB_HOST is the accessory's name on the Kamal network, and POSTGRES_PASSWORD
+# is the same secret the accessory starts with (.kamal/secrets-common). The
+# user and database match the accessory's POSTGRES_USER and POSTGRES_DB.
 production:
   <<: *default
+  host: <%= ENV["DB_HOST"] %>
   database: rails_app_template_production
   username: rails_app_template
-  password: <%= ENV["RAILS_APP_TEMPLATE_DATABASE_PASSWORD"] %>
+  password: <%= ENV["POSTGRES_PASSWORD"] %>

@@ -1,6 +1,9 @@
 #!/bin/bash -e
 
-# If running the rails server then create or migrate existing database
+# If running the rails server then create or migrate existing database.
+# On a Kamal deploy this runs in the new container before Puma starts, so
+# migrations finish before /up answers and kamal-proxy moves traffic over.
+# db:prepare also creates the database on the first make setup.
 if [ "${@: -2:1}" == "./bin/rails" ] && [ "${@: -1:1}" == "server" ]; then
   ./bin/rails db:prepare
 fi
