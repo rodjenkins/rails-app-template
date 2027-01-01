@@ -27,6 +27,27 @@ RSpec.describe 'Admin interacts with invitations' do
     expect(Invitation.count).to eq(0)
   end
 
+  it 'sees the form again for an email that already has an account' do
+    create(:user, email_address: 'taken@example.com')
+    sign_in_as create(:user, :admin)
+    visit invitations_path
+    create_invitation('taken@example.com')
+
+    expect(page).to have_text('Email address already has an account')
+    expect(page).to have_button('Create invite link')
+    expect(Invitation.count).to eq(0)
+  end
+
+  it 'sees the form again for an existing account email in a different case' do
+    create(:user, email_address: 'taken@example.com')
+    sign_in_as create(:user, :admin)
+    visit invitations_path
+    create_invitation('  Taken@Example.COM ')
+
+    expect(page).to have_text('Email address already has an account')
+    expect(Invitation.count).to eq(0)
+  end
+
   it 'sees accepted and expired invitations on the list' do
     create(:invitation, email_address: 'accepted@example.com', accepted_at: Time.current)
     create(:invitation, email_address: 'expired@example.com').update!(expires_at: 1.day.ago)
