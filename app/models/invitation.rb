@@ -10,6 +10,9 @@ class Invitation < ApplicationRecord
   validates :email_address, presence: true, format: { with: URI::MailTo::EMAIL_REGEXP }
   validates :token_digest, presence: true, uniqueness: true
   validates :expires_at, presence: true
+  # Only the admin's invite form checks this. An account created after the
+  # invitation is caught when the invitee accepts it.
+  validate :email_address_has_no_account, on: :invite
 
   before_validation :generate_token, on: :create
 
@@ -37,6 +40,10 @@ class Invitation < ApplicationRecord
   end
 
   private
+    def email_address_has_no_account
+      errors.add(:email_address, 'already has an account') if User.exists?(email_address: email_address)
+    end
+
     def generate_token
       @token = SecureRandom.urlsafe_base64(32)
       self.token_digest = self.class.digest(@token)

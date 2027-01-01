@@ -13,7 +13,7 @@ class InvitationsController < ApplicationController
   def create
     @invitation = Current.user.invitations.new(params.expect(invitation: [ :email_address ]))
 
-    if @invitation.save
+    if @invitation.save(context: %i[create invite])
       # The raw token is never stored, so this page is the only place the
       # link appears. Keep it out of caches.
       response.headers['Cache-Control'] = 'no-store'

@@ -7,6 +7,7 @@ FROM ruby:4.0.10-slim-trixie
 
 ARG TERRAFORM_VERSION=1.16.5
 ARG AWSCLI_VERSION=2.37.13
+ARG AWSCLI_PGP_FINGERPRINT=FB5DB77FD5C118B80511ADA8A6310ACC4672475C
 ARG GITLEAKS_VERSION=8.30.1
 ARG GITLEAKS_SHA256_AMD64=551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
 ARG GITLEAKS_SHA256_ARM64=e4a487ee7ccd7d3a7f7ec08657610aa3606637dab924210b3aee62570fb4b080
@@ -78,7 +79,19 @@ RUN arch="$(dpkg --print-architecture)" \
  && rm -rf /tmp/build/*
 
 # AWS CLI v2, pinned version, arch picked automatically (aarch64 / x86_64).
-RUN curl -fsSL -o awscliv2.zip "https://awscli.amazonaws.com/awscli-exe-linux-$(uname -m)-${AWSCLI_VERSION}.zip" \
+# Checked against AWS's PGP signature with the AWS CLI Team key committed
+# next to this file (from the AWS CLI install guide). The build fails unless
+# that exact key signed the zip, so a swapped key file fails too.
+COPY awscli-public-key.asc /tmp/build/awscli-public-key.asc
+RUN url="https://awscli.amazonaws.com/awscli-exe-linux-$(uname -m)-${AWSCLI_VERSION}.zip" \
+ && curl -fsSL -o awscliv2.zip "${url}" \
+ && curl -fsSL -o awscliv2.zip.sig "${url}.sig" \
+ && GNUPGHOME="$(mktemp -d)" \
+ && export GNUPGHOME \
+ && gpg --batch --quiet --import awscli-public-key.asc \
+ && gpg --batch --status-fd 1 --verify awscliv2.zip.sig awscliv2.zip \
+      | grep "^\[GNUPG:\] VALIDSIG ${AWSCLI_PGP_FINGERPRINT} " >/dev/null \
+ && rm -rf "${GNUPGHOME}" \
  && unzip -q awscliv2.zip \
  && ./aws/install \
  && rm -rf /tmp/build/*
