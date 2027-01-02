@@ -33,7 +33,7 @@ RSpec.describe 'Template identifiers' do
   def stray_files
     (tracked_files - inventory).reject { |file| file.match?(own_code) }.select do |file|
       full = File.join(root, file)
-      File.file?(full) && File.read(full, mode: 'rb').delete(allowed_phrase.b).match?(identifiers)
+      File.file?(full) && File.read(full, mode: 'rb').gsub(allowed_phrase.b, '').match?(identifiers)
     end
   end
 

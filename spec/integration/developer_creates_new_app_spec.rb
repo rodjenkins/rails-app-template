@@ -13,11 +13,7 @@ require 'tmpdir'
 RSpec.describe 'Developer creates a new app' do
   RSpec::Matchers.define_negated_matcher :exclude, :include
 
-  let(:source_root) { File.expand_path('../..', __dir__) }
   let(:work) { File.realpath(Dir.mktmpdir('new_app')) }
-  let(:app) { File.join(work, 'app') }
-  let(:gnupg_home) { File.join(work, 'gnupg') }
-  let(:guide_page) { File.join(work, 'getting-started-install.md') }
   let(:answers) { "my_shop\nshop.example.net\nshop-admin\n\n\n" }
   let(:throwaway_fingerprint) { generate_key('New App Spec <new-app-spec@example.com>', '1y') }
   let(:committed_key) { export_key(throwaway_fingerprint) }
@@ -229,8 +225,7 @@ RSpec.describe 'Developer creates a new app' do
 
   # Runs in the template and in every app made from it.
   it 'refuses to run again once the marker exists' do
-    File.write(path('.template-initialized'), "app_name: my_shop\nenvironment: production\n") unless template_initialized?
-    commit_all('Marker')
+    add_marker unless template_initialized?
     before_run = snapshot
 
     output, status = new_app("#{answers}y\n")
@@ -295,6 +290,11 @@ RSpec.describe 'Developer creates a new app' do
     File.write(guide_page, "# Installing the AWS CLI\n\n1. Import the key:\n\n#{indented}\n2. Again, for macOS:\n\n#{indented}")
   end
 
+  def add_marker
+    File.write(path('.template-initialized'), "app_name: my_shop\nenvironment: production\n")
+    commit_all('Marker')
+  end
+
   def commit_all(message)
     git('add', '-A')
     git('commit', '-q', '-m', message)
@@ -354,4 +354,12 @@ RSpec.describe 'Developer creates a new app' do
   def path(file)
     File.join(app, file)
   end
+
+  def app = File.join(work, 'app')
+
+  def gnupg_home = File.join(work, 'gnupg')
+
+  def guide_page = File.join(work, 'getting-started-install.md')
+
+  def source_root = File.expand_path('../..', __dir__)
 end

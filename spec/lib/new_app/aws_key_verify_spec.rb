@@ -9,9 +9,6 @@ require_relative '../../../lib/new_app'
 # Runs in the template and in every app made from it (make refresh_aws_key).
 RSpec.describe NewApp::AwsKeyVerify do
   let(:work) { File.realpath(Dir.mktmpdir('aws_key')) }
-  let(:root) { File.join(work, 'repo') }
-  let(:gnupg_home) { File.join(work, 'gnupg') }
-  let(:page) { File.join(work, 'page.md') }
   let(:now) { Time.now }
   let(:fingerprint) { generate_key('Pinned <pinned@example.com>', '1y') }
   let(:committed_key) { export_key(fingerprint) }
@@ -119,4 +116,10 @@ RSpec.describe NewApp::AwsKeyVerify do
 
     output
   end
+
+  def root = File.join(work, 'repo')
+
+  def gnupg_home = File.join(work, 'gnupg')
+
+  def page = File.join(work, 'page.md')
 end
