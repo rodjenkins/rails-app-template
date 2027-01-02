@@ -3,9 +3,14 @@ variable "app_name" {
   type        = string
 
   validation {
-    # Keeps <app_name>-<env>-backups-<account id> within 63 characters.
-    condition     = can(regex("^[a-z][a-z0-9-]{0,22}[a-z0-9]$", var.app_name))
-    error_message = "app_name must be 2-24 lowercase letters, digits or hyphens, starting with a letter and ending with a letter or digit."
+    condition     = can(regex("^[a-z][a-z0-9-]{0,29}[a-z0-9]$", var.app_name))
+    error_message = "app_name must be 2-31 lowercase letters, digits or hyphens, starting with a letter and ending with a letter or digit."
+  }
+
+  validation {
+    # Keeps <app_name>-<env>-backups-<account id> within S3's 63 characters.
+    condition     = length(var.app_name) + length(var.env) <= 41
+    error_message = "app_name and env together must be at most 41 characters, so <app_name>-<env>-backups-<account id> fits S3's 63."
   }
 }
 

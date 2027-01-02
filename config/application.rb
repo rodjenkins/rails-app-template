@@ -24,7 +24,8 @@ module RailsAppTemplate
     # Please, add to the `ignore` list any other `lib` subdirectories that do
     # not contain `.rb` files, or that should not be reloaded or eager loaded.
     # Common ones are `templates`, `generators`, or `middleware`, for example.
-    config.autoload_lib(ignore: %w[assets tasks])
+    # lib/new_app is make new_app, not part of the running app.
+    config.autoload_lib(ignore: %w[assets tasks new_app new_app.rb])
 
     # Configuration for the application, engines, and railties goes here.
     #

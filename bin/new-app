@@ -1,0 +1,15 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# make new_app: names and configures an app created from the template, once.
+# The logic is in lib/new_app.
+
+# Loading the app must not write a Bootsnap cache before the review.
+ENV['DISABLE_BOOTSNAP'] = '1'
+# Loads Ruby, Rails and the Gemfile's gems, so an app name can't clash with
+# one of their constants.
+require_relative '../config/application'
+require_relative '../lib/new_app'
+
+$stdout.sync = true
+exit NewApp::Command.new(root: File.expand_path('..', __dir__), input: $stdin, output: $stdout, env: ENV).call

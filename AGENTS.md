@@ -29,12 +29,15 @@ Rules for anyone, human or agent, working in this repo or in an app repo created
 ## One app, one account, environments
 
 - **One repo and one AWS account per app**, each created from this template.
-- **The template ships no environment.** Each app adds its own by copying `infra/terraform/envs/_template` to `infra/terraform/envs/<env>`. Every environment target selects it with `ENV=<env>`. **`ENV` has no default**, and `ENV=_template` is refused.
+- **A new app runs `make new_app` once**, in its new repo before the first commit (`bin/new-app`, `lib/new_app/`). It asks for the app name, domain, AWS profile, region and one environment, shows every value and file change, and writes only after an explicit yes. It renames the app, creates `infra/terraform/envs/<env>/` and `config/deploy.<env>.yml`, fills both tfvars files, generates `config/master.key` and `config/credentials.yml.enc`, and refreshes the AWS CLI key. It leaves `.template-initialized` and refuses to run again. It never commits, pushes, runs Docker or calls an AWS account.
+- **The AWS profile is stored in `config/new_app.local.yml`**, gitignored (`/config/new_app.local.yml`). make uses it only when `AWS_PROFILE` is unset; an explicit `AWS_PROFILE` wins.
+- **The template ships no environment.** `make new_app` creates the first one; each later environment is added by copying `infra/terraform/envs/_template` to `infra/terraform/envs/<env>`. Every environment target selects it with `ENV=<env>`. **`ENV` has no default**, and `ENV=_template` is refused.
+- **`make refresh_aws_key`** replaces `.devcontainer/awscli-public-key.asc` with AWS's current copy of the pinned key, for when it nears its expiry. A different key needs a reviewed change to the pinned fingerprint in `.devcontainer/Dockerfile`.
 
 ## Public template
 
 - `rodjenkins/rails-app-template` is **public**. Never commit AWS account IDs, actual domains, actual bucket or repository names, SSO profile names, secrets or any other app-specific value to it. Use variables or placeholders. `example.com` is the only domain placeholder.
-- **Only `*.tfvars.example` files are committed.** Each app copies them to `infra/terraform/bootstrap/bootstrap.tfvars` and `infra/terraform/envs/<env>/env.tfvars` and fills them in. Filled `*.tfvars` files are gitignored and are **never committed**, in the template or in an app's own repo.
+- **Only `*.tfvars.example` files are committed.** `make new_app` copies them to `infra/terraform/bootstrap/bootstrap.tfvars` and `infra/terraform/envs/<env>/env.tfvars` with the domain and region; the rest is filled in by hand, as is every later environment. Filled `*.tfvars` files are gitignored and are **never committed**, in the template or in an app's own repo.
 - Secret values live only in AWS Secrets Manager (`<app_name>/<env>/rails-master-key`, `.../postgres-password`, `.../setup-token`). `.kamal/secrets-common` reads them at deploy time; no value is written in the repo.
 
 ## Deployment method
