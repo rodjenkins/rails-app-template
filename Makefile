@@ -2,6 +2,14 @@
 #
 #   make check    specs, RuboCop, Brakeman, bundler-audit, gitleaks and a tfvars guard
 #
+# New app. Run make new_app once in a new repo created from the template,
+# before the first commit: it asks for the app name, domain, AWS profile,
+# region and one environment, shows every change and writes only on yes.
+# It refuses to run again.
+#
+#   make new_app                            name the app and create its first environment
+#   make refresh_aws_key                    refresh the dev container's AWS CLI signing key
+#
 # Infra (infra/terraform). Rod runs every plan and apply. Environment
 # targets need ENV=<env>, a folder under infra/terraform/envs/ copied from
 # _template; there is no default, and ENV=_template is refused.
@@ -61,6 +69,13 @@ BOOTSTRAP_REGION    := $(call tfvar,aws_region,$(BOOTSTRAP_TFVARS))
 ENV_REGION          := $(call tfvar,aws_region,$(TFVARS))
 STATE_BUCKET_PREFIX := $(or $(call tfvar,state_bucket_prefix,$(TFVARS)),rails-app-tfstate)
 DOMAIN              := $(call tfvar,domain,$(TFVARS))
+# make new_app saves the app's AWS profile in the gitignored LOCAL_SETTINGS.
+# An explicit AWS_PROFILE always wins; the saved one is used only when
+# AWS_PROFILE is unset, and only if it passes the same character rule.
+LOCAL_SETTINGS      := config/new_app.local.yml
+ifeq ($(strip $(AWS_PROFILE)),)
+AWS_PROFILE := $(shell sed -nE 's/^aws_profile:[[:space:]]*([A-Za-z0-9_.@-]+)[[:space:]]*$$/\1/p' "$(LOCAL_SETTINGS)" 2>/dev/null | head -n 1)
+endif
 export AWS_PROFILE
 # make dns DNS_PROFILE=... or from the environment; see infra/scripts/dns-print.sh.
 export DNS_PROFILE
@@ -75,7 +90,7 @@ ACCESSORY_CMDS    := boot start stop restart reboot details logs
 WITH_SSH          := ENV_DIR="$(ENV_DIR)" TF="$(TF)" AWS_REGION="$(ENV_REGION)" \
                      APP_NAME="$(APP_NAME)" KAMAL_DOMAIN="$(DOMAIN)" infra/scripts/with-ssh.sh
 
-.PHONY: help check \
+.PHONY: help check new_app refresh_aws_key \
         check_env check_profile check_tfvars check_bootstrap_tfvars aws_login \
         bootstrap_init bootstrap_plan bootstrap_apply bootstrap_output \
         init plan apply output url dns \
@@ -97,6 +112,14 @@ check: ## Specs, 100% line coverage on changed app files, RuboCop, Brakeman, bun
 	@tracked="$$(git ls-files -- '*.tfvars' '*.tfvars.json')"; \
 	if [ -n "$$tracked" ]; then echo "Filled tfvars files are tracked; remove them from git:"; echo "$$tracked"; exit 1; fi
 	@echo "check passed"
+
+# ---- New app (no AWS calls, no Docker, no commits) --------------------------
+
+new_app: ## Once, in a new repo from the template: name the app and create its first environment (asks, shows every change, writes only on yes)
+	@bin/new-app
+
+refresh_aws_key: ## Replace .devcontainer/awscli-public-key.asc with AWS's current copy of the pinned key (fingerprint checked)
+	@bin/refresh-aws-key
 
 # ---- Infra guards (no AWS calls) --------------------------------------------
 

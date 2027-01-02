@@ -37,10 +37,14 @@
 /app/assets/builds/*
 !/app/assets/builds/.keep
 
-# Encrypted credentials: each app makes its own (bin/rails credentials:edit),
-# and the template ships none.
+# Encrypted credentials: each app makes its own (make new_app), and the
+# template ships none.
 /config/credentials.yml.enc
 /config/credentials/
+
+# The AWS profile make new_app saves for the Makefile. It names the app's
+# account, so it stays local.
+/config/new_app.local.yml
 
 # Terraform
 .terraform/
